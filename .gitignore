@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+# hasil uji lokal (berisi ID desain akun pengembang)
+server/tests/hasil-e2e.json
+server/tests/gambar-terakhir.*
+canva-lokal-hasil/

@@ -1,0 +1,22 @@
+{
+  "name": "canva-lokal-server",
+  "version": "0.1.0",
+  "description": "MCP server lokal untuk mengedit Canva lewat app jembatan (CDP), Canva CLI REST, dan klik UI",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "canva-lokal": "src/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
