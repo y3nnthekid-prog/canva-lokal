@@ -35,4 +35,4 @@ Lingkungan: Windows 11, Canva desktop 1.129 (Electron 45, Chrome 156) dengan por
 - Font Pro, animasi, efek, sudut membulat, bayangan, gradien isi: pakai `canva_ui_*` di editor.
 - Tabel dibaca sebagai elemen `unsupported` (isi tidak bisa dibaca lewat SDK).
 - Halaman Docs (bukan `absolute`) tidak bisa diedit lewat Design Editing API.
-- Generate desain/gambar AI lewat REST berstatus Preview; belum diuji di akun ini. MCP resmi Canva (konektor `plugin:marketing:canva`) belum diotorisasi user, jadi belum diuji.
+- Generate desain/gambar AI (REST Preview maupun MCP resmi) belum diuji karena memakai kredit AI. MCP resmi Canva lainnya sudah diuji: lihat peta-alat.md.

@@ -51,3 +51,23 @@ Status: **LULUS** = diuji ujung ke ujung; **REST** = lewat `canva_api` (Canva CL
 | Halaman web ke Canva | `canva_tangkap_url` | LULUS (lihat hasil-uji) |
 | Font Pro, animasi, efek, Magic Resize di editor, hapus latar di editor | `canva_ui_cari` + `canva_ui_klik` + `canva_ui_tombol` | UI |
 | Gradien, sudut membulat, bayangan | tidak didukung Design Editing API; pakai elemen Canva lewat UI | - |
+
+## Hasil uji MCP resmi (konektor Canva di claude.ai, 9 Des 2026)
+
+Konektor resmi muncul sebagai alat `mcp__<uuid>__<nama>` setelah user menyambungkan Canva di Connectors / `/mcp`. Semua uji di desain uji.
+
+| Alat resmi | Hasil | Catatan |
+|---|---|---|
+| `search-designs` | LULUS | menemukan semua desain "canva-lokal uji" |
+| `read-design` | LULUS | membaca elemen buatan canva-lokal lengkap (teks per region, font, grup, bentuk SVG) |
+| `get-export-formats`, `export-design` | LULUS | pdf, jpg, png, pptx, gif, mp4 |
+| `read-design {open_transaction}` + `edit-design` (keep_open lalu commit) | LULUS | find_and_replace_text, recolor_element, format_text, insert_shape diterapkan; hasil commit langsung terbaca jembatan canva-lokal di editor yang terbuka |
+| `resize-design` | LULUS | membuat salinan; tata letak hasil Magic Resize perlu dirapikan (lewat canva_jalankan atau edit-design) |
+| `list-brand-kits` | LULUS | 3 brand kit |
+| `list-comments`, `comment-on-design` | LULUS | |
+| `create-design` (generate AI), `generate-image`, `remove-background` | belum diuji | memakai kredit AI Canva; uji hanya bila user meminta |
+
+**Kapan pakai yang mana**
+- MCP resmi: tidak butuh Canva desktop/port debugging; punya `corner_rounding`, `add_line`, label autofill, catatan pembicara, layout_warnings + thumbnail per edit, dan generate AI. Wajib minta persetujuan user sebelum `commit`.
+- canva-lokal: edit langsung di editor yang terbuka (terlihat seketika, satu langkah undo), font berdasarkan nama, gambar dari berkas lokal, tabel, teks multi-warna saat dibuat, rujukan `@n`, tangkap halaman web, kode bebas Apps SDK, dan REST lengkap lewat CLI.
+- Keduanya bisa dipakai bergantian pada desain yang sama.
