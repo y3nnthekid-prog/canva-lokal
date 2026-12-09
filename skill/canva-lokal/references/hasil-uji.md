@@ -34,5 +34,6 @@ Lingkungan: Windows 11, Canva desktop 1.129 (Electron 45, Chrome 156) dengan por
 
 - Font Pro, animasi, efek, sudut membulat, bayangan, gradien isi: pakai `canva_ui_*` di editor.
 - Tabel dibaca sebagai elemen `unsupported` (isi tidak bisa dibaca lewat SDK).
+- Tabel lewat `canva_tambah_di_titik` mengabaikan top/left (Canva menaruhnya di tengah area pandang) dan bergaya polos bergaris hitam; posisinya tidak bisa diubah lewat SDK. Untuk jadwal/daftar di poster, susun baris teks + garis tipis dengan `canva_jalankan` (hasilnya lebih rapi), atau pindahkan tabel lewat `edit-design` resmi (`position_element`). Tabel bisa dihapus dengan op `hapus` target `{type:"unsupported"}`.
 - Halaman Docs (bukan `absolute`) tidak bisa diedit lewat Design Editing API.
 - Generate desain/gambar AI (REST Preview maupun MCP resmi) belum diuji karena memakai kredit AI. MCP resmi Canva lainnya sudah diuji: lihat peta-alat.md.

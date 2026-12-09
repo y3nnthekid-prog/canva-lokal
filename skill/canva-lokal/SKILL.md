@@ -39,6 +39,7 @@ Peta lengkap kemampuan Canva ke alat lokal ada di `references/peta-alat.md`; has
 - Ukuran (width/height) di Canva readonly: `ubah` dengan width/height membuat ulang elemen di lapisan yang sama (hasil `dibuatUlang: true`).
 - Gambar: `{path:"C:/foto.jpg"}` lokal otomatis jadi data URL dan diunggah sebelum sesi dibuka. Font: nama keluarga (`"Montserrat"`), diterapkan per paragraf; font Pro tidak bisa dipakai app (pakai `canva_ui_*`).
 - Warna hex apa pun; jembatan menormalkan ke huruf kecil (Canva menolak hex huruf besar).
+- Tabel (`canva_tambah_di_titik`) tidak bisa diposisikan; untuk jadwal di poster pakai baris teks. Periksa juga teks berwarna sama dengan bentuk di belakangnya (huruf bisa tenggelam).
 - Batch gagal = tidak ada yang tersimpan untuk segmen itu; pesan galat menyebut `op #i (nama)`. Bila muncul "session is already open", server menunggu dan mengulang sendiri.
 
 Contoh postingan 1080x1350:
