@@ -15,7 +15,7 @@ import * as asset from "@canva/asset";
 import * as platform from "@canva/platform";
 import * as user from "@canva/user";
 
-const VERSI = "0.3.5";
+const VERSI = "0.4.0";
 
 // Canva: satu sesi openDesign pada satu waktu, maksimal 10 pembukaan dan 10 sync per 10 detik.
 // Ulangi HANYA bila sesi belum sempat mulai; mengulang sesi yang sudah jalan bisa menggandakan elemen.
@@ -274,6 +274,21 @@ function pilih(page: Any, target: Any): Any {
 
 // ---------------------------------------------------------------- font & gambar
 const cacheFont = new Map<string, Any>();
+// nama font yang diminta -> font pengganti, supaya penggantian tidak terjadi diam-diam
+const fontDiganti = new Map<string, string>();
+function peringatanFont(ops: Any): string[] {
+  const diminta = new Set<string>();
+  JSON.stringify(ops, (k, v) => {
+    if (k === "font" && typeof v === "string") diminta.add(v.toLowerCase());
+    return v;
+  });
+  return [...fontDiganti]
+    .filter(([k]) => diminta.has(k))
+    .map(
+      ([k, v]) =>
+        `font "${k}" tidak ada di Canva, diganti "${v}"; cek dengan canva_cari_font`,
+    );
+}
 async function cariFont(nama: string): Promise<Any> {
   const kunci = nama.toLowerCase();
   if (cacheFont.has(kunci)) return cacheFont.get(kunci);
@@ -286,6 +301,7 @@ async function cariFont(nama: string): Promise<Any> {
     throw new Error(
       `Font "${nama}" tidak ditemukan (font Pro tidak bisa dipakai app)`,
     );
+  if (tepat.name.toLowerCase() !== kunci) fontDiganti.set(kunci, tepat.name);
   cacheFont.set(kunci, tepat);
   return tepat;
 }
@@ -1015,6 +1031,8 @@ async function jalankanBanyak(perintah: {
       hasil.push(rekap);
     });
     await selesaikanPas(hasil);
+    const ganti = peringatanFont(semuaOp);
+    if (ganti.length && hasil[0]) hasil[0].peringatan = ganti;
     catat(ringkas, true);
     return hasil;
   } catch (e) {
@@ -1096,6 +1114,8 @@ async function jalankan(perintah: {
     }
     const semua = [...kumpulan.values()];
     await selesaikanPas(semua);
+    const ganti = peringatanFont(perintah.ops);
+    if (ganti.length && semua[0]) semua[0].peringatan = ganti;
     catat(ringkas, true);
     return perintah.halaman === "semua" || Array.isArray(perintah.halaman)
       ? semua

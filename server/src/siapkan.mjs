@@ -20,7 +20,8 @@ const laporan = { port: k.port, target, langkahUser: [] };
 
 // Pintasan "Canva (canva-lokal)" di Start Menu dan Desktop: selalu membuka Canva dengan port
 // debugging, jadi Canva tidak perlu ditutup paksa lagi. Pintasan Canva bawaan tidak diubah.
-if (argv.includes('--pasang-pintasan') && process.platform === 'win32') {
+const hanyaPintasan = argv.includes('--hanya-pintasan');
+if ((argv.includes('--pasang-pintasan') || hanyaPintasan) && process.platform === 'win32') {
   if (!existsSync(lokasi.desktop)) laporan.pintasan = 'Canva desktop tidak ditemukan: ' + lokasi.desktop;
   else {
     const ps = `$w = New-Object -ComObject WScript.Shell
@@ -37,6 +38,8 @@ foreach ($d in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFol
     laporan.pintasan = execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).trim().split(/\r?\n/);
   }
 }
+
+if (hanyaPintasan) { console.log(JSON.stringify({ pintasan: laporan.pintasan }, null, 1)); process.exit(0); }
 
 try {
   laporan.canva = await luncurkan({ target, port: k.port, paksaTutup });

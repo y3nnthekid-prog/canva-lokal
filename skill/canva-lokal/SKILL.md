@@ -31,6 +31,8 @@ Tautan `canva.link/...`: resolve dulu lewat konektor Canva resmi (`resolve-short
 - `pas: true` pada `ganti_teks`/`cari_ganti`: huruf diperkecil seperlunya dan ditengahkan ulang dalam bentuk di belakangnya.
 - `width`/`height` = elemen dibuat ulang di lapisan yang sama. `grup`/`pisah_grup` otomatis di sesi sendiri.
 - Gambar lokal `{path:"C:/foto.jpg"}`. Font = nama keluarga, per paragraf; font Pro tidak bisa (pakai `canva_ui_*`).
+- Baca `peringatan` di hasil: font yang tidak ada diganti font lain. Cek dulu dengan `canva_cari_font` (tulisan tangan yang ada: Caveat, Kalam).
+- Efek di luar SDK (judul 3D, neon, kertas kusut, tepi sobek, bayangan): render PNG transparan dengan Pillow/OpenCV lalu pasang sebagai gambar; teks isi tetap teks Canva. Unggah gambar paralel lebih dulu, baru satu batch `canva_jalankan`.
 - Tabel (`canva_tambah_di_titik`) tidak bisa diposisikan: untuk jadwal pakai baris teks. Periksa teks yang warnanya sama dengan bentuk di belakangnya.
 
 ## Kualitas

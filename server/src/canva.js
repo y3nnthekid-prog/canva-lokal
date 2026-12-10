@@ -21,7 +21,7 @@ function prosesJalan(nama) {
 }
 
 export const flagCanva = (port) => [
-  `--remote-debugging-port=${port}`, '--remote-allow-origins=*',
+  `--remote-debugging-port=${port}`, // tanpa --remote-allow-origins: halaman web tidak boleh menyambung ke port ini
   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
 ];
 

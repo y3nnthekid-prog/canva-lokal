@@ -45,9 +45,23 @@ Contoh satu panggilan `canva_jalankan`:
 
 `"@n"` menunjuk elemen yang dibuat op ke-n di batch yang sama. Dokumentasi lengkap op ada di deskripsi alat `canva_jalankan` (`server/src/index.js`).
 
-## Pemasangan
+## Pemasangan cepat (Windows)
 
-Syarat: Node.js 22+, akun Canva (paket apa pun; beberapa REST seperti resize/autofill butuh paket berbayar), aplikasi Canva desktop **atau** browser Chromium (Brave, Chrome, Edge).
+Syarat: [Node.js 22+](https://nodejs.org), [Git](https://git-scm.com), [Claude Code](https://claude.com/claude-code), aplikasi Canva desktop, dan akun Canva.
+
+```powershell
+git clone https://github.com/y3nnthekid-prog/canva-lokal
+cd canva-lokal
+powershell -ExecutionPolicy Bypass -File pasang.ps1
+```
+
+Pemasang menyiapkan server, skill, login Canva, app jembatan di akun Canva **Anda sendiri**, MCP, dan pintasan "Canva (canva-lokal)". Anda hanya menekan **Allow** saat login dan **Open** saat app pertama dibuka. Memperbarui: `git pull`, lalu jalankan `pasang.ps1` lagi.
+
+**Keamanan.** Selama Canva dibuka lewat pintasan itu, program lain di komputer yang sama bisa mengendalikan jendela Canva lewat port 9340 (hanya lokal, tidak terbuka ke jaringan). Pakai pintasan Canva biasa bila sedang tidak memakai canva-lokal.
+
+## Pemasangan manual
+
+Untuk macOS/Linux atau bila ingin tahu tiap langkahnya. Saat ini hanya Windows yang sudah diuji.
 
 1. **Canva CLI dan login** (OAuth di browser, token disimpan CLI, tidak dibaca server ini):
    ```
@@ -83,7 +97,7 @@ Variabel lingkungan opsional: `CANVA_LOKAL_PORT` (bawaan 9340), `CANVA_DESKTOP_E
 ## Uji
 
 ```
-node server/tests/e2e.mjs               # 22 langkah, pada desain yang sedang terbuka (pakai desain uji!)
+node server/tests/e2e.mjs               # 27 langkah, pada desain yang sedang terbuka (pakai desain uji!)
 node server/tests/e2e.mjs --rest-tulis  # + buat desain, unggah aset, impor PPTX (menambah isi akun)
 node server/tests/klien.mjs <alat> '<json>'   # panggil satu alat
 ```
