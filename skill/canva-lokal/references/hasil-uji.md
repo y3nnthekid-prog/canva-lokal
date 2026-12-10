@@ -37,3 +37,25 @@ Lingkungan: Windows 11, Canva desktop 1.129 (Electron 45, Chrome 156) dengan por
 - Tabel lewat `canva_tambah_di_titik` mengabaikan top/left (Canva menaruhnya di tengah area pandang) dan bergaya polos bergaris hitam; posisinya tidak bisa diubah lewat SDK. Untuk jadwal/daftar di poster, susun baris teks + garis tipis dengan `canva_jalankan` (hasilnya lebih rapi), atau pindahkan tabel lewat `edit-design` resmi (`position_element`). Tabel bisa dihapus dengan op `hapus` target `{type:"unsupported"}`.
 - Halaman Docs (bukan `absolute`) tidak bisa diedit lewat Design Editing API.
 - Generate desain/gambar AI (REST Preview maupun MCP resmi) belum diuji karena memakai kredit AI. MCP resmi Canva lainnya sudah diuji: lihat peta-alat.md.
+
+## Versi cepat (10 Des 2026, jembatan v0.3.5)
+
+e2e 27/27 lulus pada v0.3.4; v0.3.5 hanya mengubah tebakan awal ukuran huruf dan diuji lewat isi massal 7 kartu.
+
+| Operasi | Dulu | Sekarang |
+|---|---|---|
+| canva_status | 23 dtk | 0,9 dtk |
+| tambah halaman | 7,7 dtk | 0,4 dtk |
+| tambah semua jenis elemen + grup | 17,6 dtk | 2,8 dtk |
+| pisah grup lalu hapus | 7,9 dtk | 1,9 dtk |
+| ekspor PNG / PDF (REST) | 34,5 / 37 dtk | 17,1 / 14,5 dtk |
+| isi massal 7 kartu | belum ada | 10,7 dtk (desain kecil), 27 s.d. 32 dtk dengan pratinjau (desain sekitar 80 halaman) |
+
+| Gejala | Sebab | Perbaikan |
+|---|---|---|
+| Halaman tujuan tidak muncul, rAF macet | jendela Canva tidak terlihat | `Emulation.setFocusEmulationEnabled` + flag anti-throttling |
+| Area tampil 200x113, tangkapan layar macet | jendela diminimalkan | `jendela.js`: pulihkan di belakang jendela lain, goyang 2 px agar Electron menata ulang |
+| Tidak ada tombol duplikat | mode thumbnail "Pages" aktif | `siapkanKanvas` mematikannya |
+| Halaman berjudul tidak ditemukan | label penanda "Page 6, judul" | pola `^Page (\d+)(?:,|$)` |
+| Risiko elemen ganda | server mengulang seluruh batch | pengulangan hanya di pembukaan sesi (`bukaSesi`) |
+| internal_error pada op setelah grup | dua kali, keduanya saat area tampil 200x113 (sebab pasti belum terbukti) | ukuran jendela diperiksa sebelum edit |

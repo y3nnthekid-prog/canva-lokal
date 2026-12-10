@@ -15,7 +15,27 @@ import * as asset from "@canva/asset";
 import * as platform from "@canva/platform";
 import * as user from "@canva/user";
 
-const VERSI = "0.3.3";
+const VERSI = "0.3.5";
+
+// Canva: satu sesi openDesign pada satu waktu, maksimal 10 pembukaan dan 10 sync per 10 detik.
+// Ulangi HANYA bila sesi belum sempat mulai; mengulang sesi yang sudah jalan bisa menggandakan elemen.
+const tidur = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function bukaSesi(opsi: Any, kerja: (s: Any) => Promise<void>) {
+  const batas = Date.now() + 75000;
+  for (let jeda = 250; ; jeda = Math.min(jeda * 1.6, 2000)) {
+    let mulai = false;
+    try {
+      return await design.openDesign(opsi, async (s: Any) => {
+        mulai = true;
+        await kerja(s);
+      });
+    } catch (e) {
+      const sementara = /already open|rate.?limit/i.test((e as Error).message);
+      if (mulai || !sementara || Date.now() > batas) throw e;
+      await tidur(jeda);
+    }
+  }
+}
 type Any = any;
 
 const log: { t: number; ringkas: string; ok: boolean }[] = [];
@@ -495,7 +515,7 @@ async function pasTeks(daftar: Any[]) {
       { index: 0, length: el.text.readPlaintext().length },
       { fontSize: Math.round(fs * 100) / 100 },
     );
-  await design.openDesign({ type: "all_pages" }, async (s: Any) => {
+  await bukaSesi({ type: "all_pages" }, async (s: Any) => {
     const refs = s.pageRefs.toArray();
     for (let putaran = 0; putaran < 9 && aktif.length; putaran++) {
       const lanjut: Any[] = [];
@@ -521,10 +541,15 @@ async function pasTeks(daftar: Any[]) {
               }
               d.hi = fs;
               d.lo = fs * 0.3;
+              // tebakan awal: kelebihan lebar (kotak mengikuti teks) atau jumlah baris (kotak tetap)
               d.coba = Math.max(
                 d.lo,
                 fs *
-                  Math.min(0.95, (Math.max(d.batasW, d.w) / el.width) * 0.98),
+                  Math.min(
+                    0.9,
+                    (Math.max(d.batasW, d.w) / el.width) * 0.98,
+                    el.height > d.h * 1.2 ? 1.6 / (el.height / d.h) : 1,
+                  ),
               );
               set(el, d.coba);
               lanjut.push(d);
@@ -542,7 +567,7 @@ async function pasTeks(daftar: Any[]) {
             }
             if (muat(el, d)) d.lo = fs;
             else d.hi = fs;
-            if (d.hi - d.lo < Math.max(0.25, d.hi * 0.03)) {
+            if (d.hi - d.lo < Math.max(0.3, d.hi * 0.05)) {
               set(el, d.rapat ? d.lo * 0.92 : d.lo);
               d.tengah = true;
               lanjut.push(d);
@@ -858,13 +883,13 @@ async function denganHalaman(
 ) {
   const hasil: Any[] = [];
   if (halaman == null || halaman === "aktif") {
-    await design.openDesign({ type: "current_page" }, async (s: Any) => {
+    await bukaSesi({ type: "current_page" }, async (s: Any) => {
       hasil.push(await kerja(s.page, s.helpers, undefined));
       if (simpan) await s.sync();
     });
     return hasil[0];
   }
-  await design.openDesign({ type: "all_pages" }, async (s: Any) => {
+  await bukaSesi({ type: "all_pages" }, async (s: Any) => {
     const refs = s.pageRefs.toArray();
     const nomor: number[] =
       halaman === "semua"
@@ -1091,7 +1116,7 @@ const baca = (halaman?: Any) =>
 
 async function daftarHalaman() {
   const out: Any = {};
-  await design.openDesign({ type: "all_pages" }, async (s: Any) => {
+  await bukaSesi({ type: "all_pages" }, async (s: Any) => {
     out.halaman = s.pageRefs.toArray().map((r: Any, i: number) => ({
       nomor: i + 1,
       type: r.type,

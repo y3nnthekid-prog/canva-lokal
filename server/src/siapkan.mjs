@@ -4,7 +4,7 @@
 // 1) nyalakan Canva dengan port debugging (desktop: hanya bila semua proses Canva ditutup dulu),
 // 2) cek login Canva CLI, 3) buka desain (opsional), 4) pastikan app jembatan aktif.
 // Keluaran: laporan JSON + daftar hal yang harus dikerjakan user (bila ada).
-import { Koneksi, luncurkan, lokasi } from './canva.js';
+import { Koneksi, luncurkan, lokasi, flagCanva } from './canva.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { portHidup } from './cdp.js';
@@ -27,7 +27,7 @@ if (argv.includes('--pasang-pintasan') && process.platform === 'win32') {
 foreach ($d in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
   $s = $w.CreateShortcut((Join-Path $d 'Canva (canva-lokal).lnk'))
   $s.TargetPath = '${lokasi.desktop.replace(/'/g, "''")}'
-  $s.Arguments = '--remote-debugging-port=${k.port} --remote-allow-origins=*'
+  $s.Arguments = '${flagCanva(k.port).join(' ')}'
   $s.WorkingDirectory = '${lokasi.desktop.replace(/[\\/][^\\/]+$/, '').replace(/'/g, "''")}'
   $s.IconLocation = '${lokasi.desktop.replace(/'/g, "''")},0'
   $s.Description = 'Canva dengan port debugging untuk canva-lokal'

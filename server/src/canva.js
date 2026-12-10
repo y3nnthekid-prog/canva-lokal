@@ -3,6 +3,7 @@ import { spawn, execSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pulihkanJendela } from './jendela.js';
 import { CdpSession, daftarTarget, evaluasi, portHidup, sleep } from './cdp.js';
 
 const POLA_APP = /canva-apps\.com\/_sat\/app-sandbox\//;
@@ -19,6 +20,11 @@ function prosesJalan(nama) {
   catch { return false; }
 }
 
+export const flagCanva = (port) => [
+  `--remote-debugging-port=${port}`, '--remote-allow-origins=*',
+  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+];
+
 export async function luncurkan({ target = 'desktop', port = 9340, paksaTutup = false } = {}) {
   if (await portHidup(port)) return { status: 'sudah jalan', port };
   if (target === 'desktop') {
@@ -28,7 +34,7 @@ export async function luncurkan({ target = 'desktop', port = 9340, paksaTutup = 
       execSync('taskkill /IM Canva.exe /F', { stdio: 'ignore' });
       await sleep(2500);
     }
-    spawn(lokasi.desktop, [`--remote-debugging-port=${port}`, '--remote-allow-origins=*'], { detached: true, stdio: 'ignore' }).unref();
+    spawn(lokasi.desktop, flagCanva(port), { detached: true, stdio: 'ignore' }).unref();
   } else if (target === 'brave') {
     if (!lokasi.brave) throw new Error('Brave tidak ditemukan (atur CANVA_BRAVE_EXE)');
     mkdirSync(lokasi.profilBrave, { recursive: true });
@@ -85,6 +91,10 @@ export class Koneksi {
     await s.send('Target.setDiscoverTargets', { discover: true });
     await s.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await s.send('Page.enable');
+    // Jendela yang diminimalkan/tertutup jendela lain membuat Chromium menghentikan render (rAF macet,
+    // timer dilambatkan), sehingga kanvas virtual tidak memuat halaman tujuan. Emulasi fokus menjaganya aktif.
+    await s.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+    await s.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
     await sleep(600);
     return s;
   }
@@ -178,7 +188,7 @@ export class Koneksi {
       try {
         return await evaluasi(this.sesi, expr, { sessionId: f.sessionId, timeoutMs });
       } catch (e) {
-        const mati = /session|context|closed|not found|Target|WebSocket|timeout CDP/i.test(e.message) && !/already open|openDesign|CanvaError|op #/.test(e.message);
+        const mati = /Session with given id not found|Cannot find context|No target with given id|WebSocket is not open/i.test(e.message);
         if (!mati || coba > 0) throw e;
         this.tutup();
       }
@@ -188,16 +198,9 @@ export class Koneksi {
   // Panggil fungsi jembatan: nama = 'jalankan' | 'baca' | ..., args = array argumen JSON-able.
   async panggil(nama, args = [], { designId, timeoutMs = 120000 } = {}) {
     const expr = `(async () => { const j = window.__canvaLokal; if (typeof j[${JSON.stringify(nama)}] !== 'function') throw new Error('fungsi jembatan tidak ada: ${nama} (versi ' + j.versi + ')'); return await j[${JSON.stringify(nama)}](...${JSON.stringify(args)}); })()`;
-    // Sesi openDesign yang gagal tetap "terbuka" sebentar: ulang dengan jeda pendek yang naik.
-    const batas = Date.now() + 75000;
-    for (let jeda = 250; ; jeda = Math.min(jeda * 1.6, 2000)) {
-      try {
-        return await this.diFrame(expr, { designId, timeoutMs });
-      } catch (e) {
-        if (!/session is already open/.test(e.message) || Date.now() > batas) throw e;
-        await sleep(jeda);
-      }
-    }
+    if (/^jalankan/.test(nama)) { await this.jembatan(designId); await this.siapkanKanvas({ gulir: false }); }
+    // pengulangan saat sesi terkunci/batas laju ada di jembatan (bukaSesi), bukan di sini
+    return this.diFrame(expr, { designId, timeoutMs });
   }
 
   // Kode bebas di frame app. Tersedia: j (= window.__canvaLokal), sdk (= j.sdk), args.
@@ -207,6 +210,23 @@ export class Koneksi {
   }
 
   // ------------------------------------------------------------ halaman lewat UI editor
+  // Pastikan kanvas bisa dipakai untuk kerja UI: jendela tidak diminimalkan, dan mode gulir aktif
+  // (mode thumbnail "Pages", yang juga menyala sendiri saat jendela mengecil, tanpa tombol duplikat).
+  async siapkanKanvas({ gulir = true } = {}) {
+    if ((await this.evalUtama('innerWidth')) < 500) {
+      await pulihkanJendela();
+      for (let i = 0; i < 20 && (await this.evalUtama('innerWidth')) < 500; i++) await sleep(150);
+      if ((await this.evalUtama('innerWidth')) < 500) throw new Error('Jendela Canva terlalu kecil atau diminimalkan; buka jendelanya lalu ulangi');
+      await sleep(500);
+    }
+    if (!gulir) return;
+    const adaTombol = () => this.evalUtama(`document.querySelectorAll('button[aria-label="Duplicate page"]').length > 0`);
+    if (await adaTombol()) return;
+    await this.evalUtama(`[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Pages')?.click()`);
+    for (let i = 0; i < 20; i++) { await sleep(150); if (await adaTombol()) return; }
+    throw new Error('Mode gulir halaman tidak bisa diaktifkan (tombol "Pages" di kanan bawah editor)');
+  }
+
   // Gulir kanvas ke halaman n (kanvas memuat halaman secara virtual: hanya sekitar layar yang ada
   // di DOM). Kembalikan kotak halaman dan posisi tombol "Duplicate page" pada barisnya.
   async gulirKeHalaman(n, total) {
@@ -214,16 +234,16 @@ export class Koneksi {
       const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
       const kont = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 500 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
       if (!kont) return null;
-      const penanda = () => [...document.querySelectorAll('[aria-label]')].map((e) => ({ e, m: (e.getAttribute('aria-label') || '').match(/^Page (\\d+)$/) })).filter((x) => x.m).map((x) => ({ e: x.e, n: +x.m[1] }));
+      const penanda = () => [...document.querySelectorAll('[aria-label]')].map((e) => ({ e, m: (e.getAttribute('aria-label') || '').match(/^Page (\\d+)(?:,|$)/) })).filter((x) => x.m).map((x) => ({ e: x.e, n: +x.m[1] }));
       const cari = () => penanda().find((x) => x.n === n)?.e;
       let m = cari();
       for (let i = 0; i < 12 && !m; i++) {
-        const ada = penanda();
-        if (ada.length >= 2 && i > 0) {
-          const [a, b] = ada.slice(-2);
-          const tinggi = (b.e.getBoundingClientRect().top - a.e.getBoundingClientRect().top) / Math.max(1, b.n - a.n);
-          const tengah = ada.reduce((s, x) => s + x.n, 0) / ada.length;
-          kont.scrollTop += (n - tengah) * tinggi;
+        // hitung dari posisi nyata penanda terdekat (penanda bisa berada jauh di luar layar)
+        const ada = penanda().sort((a, b) => Math.abs(a.n - n) - Math.abs(b.n - n));
+        const y = (x) => x.e.getBoundingClientRect().top;
+        if (ada.length >= 2) {
+          const jarak = Math.abs((y(ada[0]) - y(ada[1])) / (ada[0].n - ada[1].n || 1));
+          kont.scrollTop += y(ada[0]) + (n - ada[0].n) * jarak - 150;
         } else kont.scrollTop = (kont.scrollHeight - kont.clientHeight) * (n - 1) / Math.max(1, total - 1);
         await tidur(350);
         m = cari();
@@ -249,63 +269,57 @@ export class Koneksi {
     })(${Number(n)}, ${Number(total)})`, 30000);
   }
 
-  // Gandakan halaman n sebanyak jumlah kali, salinan tepat setelahnya. Setelah satu klik, Canva
-  // pindah ke salinan baru dan tombol "Duplicate page"-nya berada di titik yang sama, jadi klik
-  // berikutnya langsung beruntun (salinan dari salinan identik); bila meleset, cari ulang posisinya.
+  // Klik tombol "Duplicate page" milik halaman n lewat DOM (tanpa koordinat: tetap jalan walau
+  // tombol di luar layar atau tertutup bilah alat). false bila halaman n belum dimuat kanvas.
+  async klikDuplikat(n) {
+    return this.evalUtama(`((n) => {
+      for (const e of document.querySelectorAll('[aria-label]')) {
+        const m = (e.getAttribute('aria-label') || '').match(/^Page (\\d+)(?:,|$)/);
+        if (!m || +m[1] !== n) continue;
+        let k = e; while (k && k.getBoundingClientRect().width < 50) k = k.parentElement;
+        const atas = k?.getBoundingClientRect().top;
+        const btn = [...document.querySelectorAll('button[aria-label="Duplicate page"]')].find((b) => { const q = b.getBoundingClientRect(); const c = q.top + q.height / 2; return c > atas - 50 && c < atas + 2; });
+        if (btn) { btn.click(); return true; }
+      }
+      return false;
+    })(${Number(n)})`);
+  }
+
+  // Gandakan halaman n sebanyak jumlah kali; salinan diletakkan tepat setelahnya.
   async duplikatHalaman(n, jumlah = 1) {
     let total = await this.panggil('jumlahHalaman');
     if (n < 1 || n > total) throw new Error(`Halaman ${n} tidak ada (jumlah ${total})`);
     const awal = total;
-    let titik = null;
+    await this.siapkanKanvas();
     for (let i = 0; i < jumlah; i++) {
-      let naik = false;
-      for (let coba = 0; coba < 3 && !naik; coba++) {
-        if (!titik) {
-          const pos = await this.gulirKeHalaman(n + i, total);
-          if (!pos?.dup) { await sleep(300); continue; }
-          if (pos.dup.tertutup) await this.evalUtama(`document.elementsFromPoint(${pos.dup.x}, ${pos.dup.y}).map((e) => e.closest('button[aria-label="Duplicate page"]')).find(Boolean)?.click()`);
-          else await this.klikTitik(pos.dup.x, pos.dup.y);
-          titik = pos.dup.tertutup ? null : pos.dup;
-        } else {
-          // pastikan titik itu benar-benar tombol duplikat sebelum diklik
-          // dan milik halaman asal atau salah satu salinannya (bukan halaman lain)
-          const no = await this.evalUtama(`(() => {
-            const btn = document.elementFromPoint(${titik.x}, ${titik.y})?.closest('button[aria-label="Duplicate page"]');
-            if (!btn) return 0;
-            const c = btn.getBoundingClientRect().top + btn.getBoundingClientRect().height / 2;
-            for (const e of document.querySelectorAll('[aria-label]')) {
-              const m = (e.getAttribute('aria-label') || '').match(/^Page (\\d+)$/); if (!m) continue;
-              let k = e; while (k && k.getBoundingClientRect().width < 50) k = k.parentElement;
-              const t = k?.getBoundingClientRect().top ?? -1e9;
-              if (t > c && t < c + 50) return +m[1];
-            }
-            return 0;
-          })()`);
-          if (no < n || no > n + i) { titik = null; continue; }
-          await this.klikTitik(titik.x, titik.y);
-        }
-        for (let t = 0; t < 40; t++) {
-          await sleep(100);
-          const c = await this.panggil('jumlahHalaman');
-          if (c > total) { total = c; naik = true; break; }
-        }
-        if (!naik) titik = null;
-        else await sleep(250); // beri waktu kanvas menggulir ke salinan baru
+      let klik = false;
+      for (let coba = 0; coba < 4 && !klik; coba++) {
+        klik = await this.klikDuplikat(n);
+        if (!klik) await this.gulirKeHalaman(n, total);
       }
-      if (!naik) throw new Error(`Gagal menggandakan halaman ${n} (sudah ${total - awal} dari ${jumlah})`);
+      if (!klik) throw new Error(`Tombol duplikat halaman ${n} tidak ditemukan (sudah ${total - awal} dari ${jumlah})`);
+      // satu klik = satu salinan; jangan klik ulang saat menunggu agar tidak kelebihan
+      const batas = Date.now() + 15000;
+      let c = total;
+      while (c <= total && Date.now() < batas) { await sleep(60); c = await this.panggil('jumlahHalaman'); }
+      if (c <= total) throw new Error(`Halaman ${n} tidak bertambah setelah diklik (sudah ${total - awal} dari ${jumlah})`);
+      total = c;
     }
     return { halaman_baru: Array.from({ length: jumlah }, (_, i) => n + 1 + i), jumlah_halaman: total };
   }
 
   // Pratinjau cepat: tangkapan kanvas editor per halaman (tanpa REST), disusun jadi satu lembar.
   async pratinjau(halaman, { lebar = 300, kolom } = {}) {
+    await this.tangkapLayar({ kualitas: 10 }); // bila diminimalkan, pulihkan SEBELUM posisi halaman diukur
     const total = await this.panggil('jumlahHalaman');
     const meta = await this.panggil('daftarHalaman');
+    await this.siapkanKanvas();
     const dim = meta?.desain?.defaultPageDimensions || { width: 1, height: 1 };
     const gambar = [];
     for (const n of halaman) {
       const pos = await this.gulirKeHalaman(n, total);
       if (!pos) throw new Error(`Halaman ${n} tidak bisa ditampilkan`);
+      if (pos.x < 0) throw new Error(`Halaman ${n} lebih lebar dari layar editor pada zoom ini; perkecil zoom atau pakai canva_ekspor`);
       const tinggi = pos.h || pos.w * (dim.height / dim.width);
       await sleep(120);
       const data = await this.tangkapLayar({ format: 'png', clip: { x: pos.x, y: pos.y, width: pos.w, height: tinggi, scale: lebar / pos.w } });
@@ -356,11 +370,19 @@ export class Koneksi {
   }
 
   async tangkapLayar({ format = 'jpeg', kualitas = 80, clip } = {}) {
-    await this.tab();
+    await this.siapkanKanvas({ gulir: false });
     const p = { format, captureBeyondViewport: false };
     if (format === 'jpeg') p.quality = kualitas;
     if (clip) p.clip = { ...clip, scale: clip.scale ?? 1 };
-    return (await this.sesi.send('Page.captureScreenshot', p)).data;
+    try {
+      return (await this.sesi.send('Page.captureScreenshot', p, undefined, 5000)).data;
+    } catch (e) {
+      // jendela diminimalkan: tidak ada bingkai yang dirender, jadi pulihkan lalu ulang sekali
+      if (!/timeout/.test(e.message)) throw e;
+      await pulihkanJendela();
+      await sleep(800);
+      return (await this.sesi.send('Page.captureScreenshot', p, undefined, 20000)).data;
+    }
   }
 
   // Cari elemen UI di frame utama berdasarkan teks / aria-label / title / selector.

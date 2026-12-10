@@ -129,7 +129,7 @@ await uji('canva_tambah_di_titik: tabel', async () => {
 });
 
 await uji('canva_tambah_di_titik: gambar', async () => {
-  const { data } = await panggil('canva_tambah_di_titik', { elemen: { type: 'image', sumber: { path: FOTO }, altText: { text: 'foto uji', decorative: false }, top: 700, left: 640, width: 200, height: 250 } });
+  const { data } = await panggil('canva_tambah_di_titik', { elemen: { type: 'image', sumber: { path: FOTO }, altText: { text: 'foto uji', decorative: false }, top: 10, left: 10, width: 80, height: 100 } });
   return JSON.stringify(data).slice(0, 80);
 });
 

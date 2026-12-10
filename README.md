@@ -104,10 +104,10 @@ node server/tests/klien.mjs <alat> '<json>'   # panggil satu alat
 
 Waktu kerja habis di sesi editor Canva, jaringan, dan peluncuran Canva CLI, bukan di CPU server (server hanya meneruskan JSON). Menulis ulang server dengan Rust hanya menghemat sekitar 0,1 dtk saat mulai, sedangkan app jembatan tetap harus TypeScript karena berjalan di dalam Canva. Yang benar-benar mempercepat:
 
-- sesi jembatan di-cache; galat "session is already open" diulang setiap 250 ms (dulu 8 dtk);
+- sesi jembatan di-cache; sesi yang terkunci atau kena batas laju diulang mulai 250 ms (dulu 8 dtk), hanya bila sesi belum sempat mulai;
 - `canva_status` tidak memanggil REST; pratinjau memakai tangkapan kanvas editor, bukan ekspor REST;
 - pekerjaan massal dalam satu panggilan (`canva_isi_massal`, `per_halaman`), dengan ukuran huruf dicari biner di satu sesi;
-- login CLI tersimpan terenkripsi, jadi REST tetap lewat CLI (sekitar 4 dtk per panggilan); polling job dibuat lebih rapat.
+- login CLI tersimpan terenkripsi, jadi REST tetap lewat CLI (4 s.d. 15 dtk per panggilan, ekspor sekitar 15 dtk); polling job dibuat lebih rapat.
 
 ## Lisensi
 

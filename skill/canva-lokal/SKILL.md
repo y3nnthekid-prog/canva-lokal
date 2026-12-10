@@ -5,7 +5,7 @@ description: Mengedit Canva secara penuh dan cepat dari Claude lewat MCP lokal c
 
 # canva-lokal: edit Canva cepat dari Claude
 
-Server MCP `canva-lokal` (repo `<repo>` = folder hasil clone canva-lokal). Edit di editor hanya 0,1 s.d. 1 dtk; yang lambat adalah REST (sekitar 4 dtk per panggilan), jadi **pratinjau pakai `canva_pratinjau`, ekspor REST hanya untuk berkas final**, dan **satu tugas = sesedikit mungkin panggilan**.
+Server MCP `canva-lokal` (repo `<repo>` = folder hasil clone canva-lokal). Edit di editor hanya 0,1 s.d. 1 dtk; yang lambat adalah REST (4 s.d. 15 dtk per panggilan), jadi **pratinjau pakai `canva_pratinjau`, ekspor REST hanya untuk berkas final**, dan **satu tugas = sesedikit mungkin panggilan**.
 
 ## Mulai
 
@@ -14,7 +14,7 @@ Tautan `canva.link/...`: resolve dulu lewat konektor Canva resmi (`resolve-short
 
 ## Resep cepat
 
-- **Kartu ID / sertifikat / undangan massal** (satu panggilan, 7 kartu sekitar 10 dtk):
+- **Kartu ID / sertifikat / undangan massal** (satu panggilan; 7 kartu 10 dtk di desain kecil, sekitar 30 dtk di desain 80 halaman):
   `canva_isi_massal {halaman_sumber: 89, data: [{"SINAR":"Nia","opr KALTARA":"ppz Jabar"}, ...]}`
   Kunci = teks persis di kartu sumber (cek dengan `canva_baca {halaman}`; huruf besar/kecil harus sama). Teks panjang otomatis diperkecil agar muat di pil/kotaknya, dan hasilnya langsung tampil sebagai lembar pratinjau.
 - **Desain baru**: `canva_buat_desain {judul, lebar, tinggi}` lalu SATU `canva_jalankan` berisi semua op, lalu `canva_pratinjau {halaman:[1]}`.
@@ -40,6 +40,8 @@ Lihat pratinjau sebelum menyatakan selesai, maksimal 3 putaran perbaikan. Jangan
 ## Hal khusus user dan bila macet
 
 - `canva login` sekali per komputer; pertama kali app jembatan dibuka di akun: URL pratinjau (`canva apps preview` di folder `app`) dan tekan **Open**; konektor Canva resmi (generate AI, edit tanpa editor) lewat `/mcp`.
+- Jendela Canva boleh tertutup jendela lain; bila diminimalkan, server memulihkannya di belakang tanpa mengambil fokus.
+- Galat di tengah batch: baca halamannya dulu sebelum mengulang, sebagian op mungkin sudah tersimpan.
 - Jembatan tidak aktif: `canva_pastikan_jembatan`, lalu `canva_muat_ulang`.
 - Ubah `app/src/bridge.ts`: naikkan `VERSI`, `npx tsc --noEmit`, `canva apps upload --drift-strategy push`, `canva_muat_ulang`.
 - Uji: `node server/tests/e2e.mjs`. Padanan MCP resmi: `references/peta-alat.md`. Batas dan jebakan: `references/hasil-uji.md`.
