@@ -47,14 +47,17 @@ const alat = (nama, deskripsi, skema, fn) =>
   });
 
 // ------------------------------------------------------------------ sesi
-alat('canva_status', 'Cek kesiapan canva-lokal: port CDP, tab editor yang terbuka, app jembatan (versi), dan login Canva CLI. Panggil pertama kali di tiap sesi.', {}, async () => {
+alat('canva_status', 'Cek kesiapan (instan): port CDP, tab editor, versi jembatan. cek_akun: true juga memeriksa login Canva CLI (REST, beberapa detik).', {
+  cek_akun: z.boolean().default(false),
+}, async ({ cek_akun }) => {
   const out = { port: k.port, portHidup: await portHidup(k.port) };
+  if (!out.portHidup) out.saran = 'Tutup Canva lalu buka lewat pintasan "Canva (canva-lokal)", atau panggil canva_luncurkan.';
   if (out.portHidup) {
     const tabs = await k.daftarTab();
     out.tab = tabs.map((t) => ({ judul: t.title.slice(0, 80), url: t.url.slice(0, 90) }));
     try { out.jembatan = await k.jembatan(undefined, { bukaOtomatis: false, tungguMs: 1500 }).then((f) => f.versi); } catch (e) { out.jembatan = 'tidak aktif: ' + e.message.slice(0, 160); }
   }
-  try { out.akunCanva = await canva(['api', 'users', 'profile']); } catch (e) { out.akunCanva = 'CLI belum siap: ' + e.message.slice(0, 160); }
+  if (cek_akun) { try { out.akunCanva = await canva(['api', 'users', 'profile']); } catch (e) { out.akunCanva = 'CLI belum siap: ' + e.message.slice(0, 160); } }
   return teks(out);
 });
 
@@ -114,11 +117,46 @@ z (posisi lapisan): "atas" (default) | "bawah" | {diAtas:i} | {diBawah:i}.
 - {op:"cari_ganti", cari, ganti}  (semua teks di halaman, termasuk dalam grup)
 Batas Canva: font Pro tidak bisa dipakai app; font diterapkan per paragraf; tabel/garis/gambar tingkat lanjut lewat canva_tambah_di_titik atau canva_ui_*; halaman Docs tidak didukung.`;
 
-alat('canva_jalankan', 'Editor utama (pengganti use_figma untuk Canva): jalankan daftar operasi pada halaman. ' + DOK_OPS, {
-  ops: z.array(z.record(z.string(), z.any())).min(1),
+alat('canva_jalankan', 'Editor utama: jalankan daftar operasi pada halaman. Banyak halaman dengan op berbeda: per_halaman {"90":[ops],"91":[ops]} (satu sesi, satu simpan). ' + DOK_OPS, {
+  ops: z.array(z.record(z.string(), z.any())).optional(),
+  per_halaman: z.record(z.string(), z.array(z.record(z.string(), z.any()))).optional(),
   halaman: z.union([z.literal('aktif'), z.literal('semua'), z.number().int().positive(), z.array(z.number().int().positive())]).optional(),
   baca: z.boolean().default(false).describe('Kembalikan isi halaman sesudah edit'),
-}, async ({ ops, halaman, baca }) => teks(await k.panggil('jalankan', [{ ops: gambarKeDataUrl(ops), halaman, baca }], { timeoutMs: 180000 })));
+}, async ({ ops, per_halaman, halaman, baca }) => {
+  if (per_halaman) return teks(await k.panggil('jalankanBanyak', [{ per_halaman: gambarKeDataUrl(per_halaman), baca }], { timeoutMs: 300000 }));
+  if (!ops?.length) throw new Error('isi ops atau per_halaman');
+  return teks(await k.panggil('jalankan', [{ ops: gambarKeDataUrl(ops), halaman, baca }], { timeoutMs: 180000 }));
+});
+
+alat('canva_duplikat_halaman', 'Gandakan satu halaman sebanyak jumlah kali (lewat tombol Duplicate page di editor). Salinan diletakkan tepat setelah halaman asal. Kembalikan nomor halaman baru.', {
+  halaman: z.number().int().positive(), jumlah: z.number().int().positive().max(200).default(1),
+}, async ({ halaman, jumlah }) => teks(await k.duplikatHalaman(halaman, jumlah)));
+
+alat('canva_isi_massal', 'Kartu/sertifikat/undangan massal dalam SATU panggilan: gandakan halaman_sumber sebanyak baris data, lalu di tiap salinan ganti teks sesuai peta {teks_lama: teks_baru}. pas: true (bawaan) memperkecil huruf teks yang jadi terlalu panjang agar tetap muat di kotak asalnya dan menengahkannya ulang. pratinjau: true mengembalikan satu lembar gambar semua hasil.', {
+  halaman_sumber: z.number().int().positive(),
+  data: z.array(z.record(z.string(), z.string())).min(1).max(200),
+  pas: z.boolean().default(true),
+  pratinjau: z.boolean().default(true),
+}, async ({ halaman_sumber, data, pas, pratinjau }) => {
+  const mulai = Date.now();
+  const dup = await k.duplikatHalaman(halaman_sumber, data.length);
+  const per_halaman = Object.fromEntries(dup.halaman_baru.map((n, i) => [String(n), Object.entries(data[i]).map(([cari, ganti]) => ({ op: 'cari_ganti', cari, ganti, pas }))]));
+  const hasil = await k.panggil('jalankanBanyak', [{ per_halaman }], { timeoutMs: 300000 });
+  const ringkas = { halaman_baru: dup.halaman_baru, jumlah_halaman: dup.jumlah_halaman, diganti: hasil.map((h) => ({ halaman: h.nomor, jumlah: h.hasil.reduce((s, x) => s + (x.jumlah || 0), 0) })), teks_diperkecil: (hasil[0]?.pas || []).filter((x) => x.putaran > 0).length, detik: Math.round((Date.now() - mulai) / 100) / 10 };
+  const isi = [{ type: 'text', text: JSON.stringify(ringkas, null, 1) }];
+  if (pratinjau) isi.unshift({ type: 'image', data: await k.pratinjau(dup.halaman_baru, { lebar: 240 }), mimeType: 'image/png' });
+  return { content: isi };
+});
+
+alat('canva_pratinjau', 'Pratinjau cepat (sekitar 1 dtk per halaman, tanpa REST): tangkapan kanvas editor per halaman, disusun jadi satu lembar gambar. Untuk berkas final pakai canva_ekspor.', {
+  halaman: z.array(z.number().int().positive()).min(1).max(40), lebar: z.number().default(300).describe('lebar tiap halaman dalam px'), simpan: z.string().optional(),
+}, async ({ halaman, lebar, simpan }) => {
+  const data = await k.pratinjau(halaman, { lebar });
+  const tujuan = simpan || join(folderHasil, `pratinjau-${Date.now()}.png`);
+  mkdirSync(dirname(tujuan), { recursive: true });
+  writeFileSync(tujuan, Buffer.from(data, 'base64'));
+  return { content: [{ type: 'image', data, mimeType: 'image/png' }, { type: 'text', text: `tersimpan: ${tujuan}` }] };
+});
 
 alat('canva_tambah_halaman', 'Tambah halaman baru setelah halaman aktif (opsional judul, dimensi {width,height}, latar {warna} atau {gambar}). Halaman baru menjadi aktif.', {
   judul: z.string().optional(),
@@ -270,7 +308,7 @@ alat('canva_ekspor', 'Ekspor desain tanpa dialog (REST) ke png/jpg/pdf/pptx/gif/
   mkdirSync(dir, { recursive: true });
   const ext = format.startsWith('html') ? 'zip' : format;
   const berkas = [];
-  for (const [i, url] of (job.urls || []).entries()) berkas.push(await unduh(url, join(dir, `${desain}-${halaman?.[i] ?? i + 1}.${ext}`)));
+  berkas.push(...(await Promise.all((job.urls || []).map((url, i) => unduh(url, join(dir, `${desain}-${halaman?.[i] ?? i + 1}.${ext}`))))));
   const isi = [{ type: 'text', text: JSON.stringify({ berkas }, null, 1) }];
   if (tampilkan && ['png', 'jpg'].includes(format) && berkas[0]) isi.unshift({ type: 'image', data: readFileSync(berkas[0]).toString('base64'), mimeType: format === 'png' ? 'image/png' : 'image/jpeg' });
   return { content: isi };

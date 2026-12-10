@@ -151,6 +151,29 @@ await uji('canva_tangkap_url (example.com)', async () => {
   return `halaman ${data.halaman}, ${data.op} op, ${data.teks} teks, ${data.gambar} gambar`;
 });
 
+await uji('canva_jalankan per_halaman', async () => {
+  const { data: hal } = await panggil('canva_tambah_halaman', { judul: `per ${TOKEN}` });
+  const { data } = await panggil('canva_jalankan', { per_halaman: { [String(hal.nomor)]: [{ op: 'tambah_persegi', top: 20, left: 20, width: 200, height: 60, warna: '#8DC63F' }, { op: 'tambah_teks', top: 35, left: 20, width: 200, fontSize: 20, textAlign: 'center', text: 'NAMA' }] } });
+  harus(data[0].hasil.length === 2, 'hasil per_halaman kurang');
+  nomorUji = hal.nomor;
+});
+await uji('canva_duplikat_halaman', async () => {
+  const { data } = await panggil('canva_duplikat_halaman', { halaman: nomorUji, jumlah: 2 });
+  harus(data.halaman_baru.length === 2, 'halaman baru bukan 2');
+  return data.halaman_baru.join(',');
+});
+await uji('canva_isi_massal + pas + pratinjau', async () => {
+  const { data, gambar } = await panggil('canva_isi_massal', { halaman_sumber: nomorUji, data: [{ NAMA: 'Ayu' }, { NAMA: 'Nama Yang Sangat Panjang Sekali' }] });
+  harus(data.diganti.every((d) => d.jumlah === 1), 'teks tidak terganti: ' + JSON.stringify(data.diganti));
+  harus(data.teks_diperkecil >= 1, 'teks panjang tidak diperkecil');
+  harus(gambar, 'tidak ada pratinjau');
+  return `${data.detik} dtk`;
+});
+await uji('canva_pratinjau', async () => {
+  const { gambar } = await panggil('canva_pratinjau', { halaman: [1, 2], lebar: 200 });
+  harus(gambar && gambar.data.length > 1000, 'pratinjau kosong');
+});
+
 await uji('canva_unggah_gambar', async () => {
   const { data } = await panggil('canva_unggah_gambar', { path: FOTO, nama: 'canva-lokal uji' });
   harus(data.imageRef, 'tidak ada imageRef');

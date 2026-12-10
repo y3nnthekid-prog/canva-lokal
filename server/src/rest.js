@@ -28,7 +28,7 @@ export function canva(args, { body, timeoutMs = 120000 } = {}) {
       writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body));
       a.push('--body', '@' + f);
     }
-    const p = spawn(process.execPath, a, { windowsHide: true, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+    const p = spawn(process.execPath, a, { windowsHide: true, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE || join(tmpdir(), 'canva-lokal-node-cache') } });
     let out = '', err = '';
     const t = setTimeout(() => { p.kill(); fail(new Error(`canva ${args.join(' ')}: timeout`)); }, timeoutMs);
     p.stdout.on('data', (d) => (out += d));
@@ -54,7 +54,8 @@ const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Poll job asinkron dengan backoff eksponensial sampai success/failed.
 export async function tungguJob(argsGet, ambilJob = (d) => d.job, { batasMs = 300000 } = {}) {
-  let jeda = 1000;
+  // tiap cek sudah memakan sekitar 4 dtk (CLI dibuka ulang), jadi jeda tambahan dibuat pendek
+  let jeda = 500;
   const mulai = Date.now();
   for (;;) {
     const d = await canva(argsGet);
@@ -63,7 +64,7 @@ export async function tungguJob(argsGet, ambilJob = (d) => d.job, { batasMs = 30
     if (job?.status === 'failed') throw new Error(`job gagal: ${JSON.stringify(job.error || job).slice(0, 400)}`);
     if (Date.now() - mulai > batasMs) throw new Error(`job masih ${job?.status} setelah ${batasMs / 1000} dtk (id ${job?.id})`);
     await tidur(jeda);
-    jeda = Math.min(jeda * 1.6, 8000);
+    jeda = Math.min(jeda * 1.5, 2500);
   }
 }
 

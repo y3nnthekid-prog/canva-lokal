@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Siapkan canva-lokal sekali jalan, aman diulang:
-//   node server/src/siapkan.mjs [--target desktop|brave] [--paksa-tutup] [--desain <ID atau URL>]
+//   node server/src/siapkan.mjs [--target desktop|brave] [--paksa-tutup] [--desain <ID atau URL>] [--pasang-pintasan]
 // 1) nyalakan Canva dengan port debugging (desktop: hanya bila semua proses Canva ditutup dulu),
 // 2) cek login Canva CLI, 3) buka desain (opsional), 4) pastikan app jembatan aktif.
 // Keluaran: laporan JSON + daftar hal yang harus dikerjakan user (bila ada).
-import { Koneksi, luncurkan } from './canva.js';
+import { Koneksi, luncurkan, lokasi } from './canva.js';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { portHidup } from './cdp.js';
 import { canva } from './rest.js';
 
@@ -15,6 +17,26 @@ const paksaTutup = argv.includes('--paksa-tutup');
 const desain = opsi('--desain');
 const k = new Koneksi();
 const laporan = { port: k.port, target, langkahUser: [] };
+
+// Pintasan "Canva (canva-lokal)" di Start Menu dan Desktop: selalu membuka Canva dengan port
+// debugging, jadi Canva tidak perlu ditutup paksa lagi. Pintasan Canva bawaan tidak diubah.
+if (argv.includes('--pasang-pintasan') && process.platform === 'win32') {
+  if (!existsSync(lokasi.desktop)) laporan.pintasan = 'Canva desktop tidak ditemukan: ' + lokasi.desktop;
+  else {
+    const ps = `$w = New-Object -ComObject WScript.Shell
+foreach ($d in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
+  $s = $w.CreateShortcut((Join-Path $d 'Canva (canva-lokal).lnk'))
+  $s.TargetPath = '${lokasi.desktop.replace(/'/g, "''")}'
+  $s.Arguments = '--remote-debugging-port=${k.port} --remote-allow-origins=*'
+  $s.WorkingDirectory = '${lokasi.desktop.replace(/[\\/][^\\/]+$/, '').replace(/'/g, "''")}'
+  $s.IconLocation = '${lokasi.desktop.replace(/'/g, "''")},0'
+  $s.Description = 'Canva dengan port debugging untuk canva-lokal'
+  $s.Save()
+  Write-Output (Join-Path $d 'Canva (canva-lokal).lnk')
+}`;
+    laporan.pintasan = execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  }
+}
 
 try {
   laporan.canva = await luncurkan({ target, port: k.port, paksaTutup });

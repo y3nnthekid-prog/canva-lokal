@@ -2,7 +2,7 @@
 
 Mengedit Canva secara penuh dari Claude (atau klien MCP mana pun): buat, baca, ubah, hapus elemen; teks dengan format per potongan; bentuk SVG; gambar lokal; tabel; grup; urutan lapisan; latar; halaman; cari-ganti lintas halaman; tangkap halaman web menjadi desain; ekspor, impor, resize, dan seluruh REST Connect API. Tanpa server di internet dan tanpa menyimpan token.
 
-> **English summary.** `canva-lokal` is a local MCP server that gives an AI agent full editing control over Canva. A tiny Canva app (`app/`) exposes the Apps SDK Design Editing API on `window.__canvaLokal` inside the editor; the MCP server (`server/`) drives it through the Chrome DevTools Protocol of the Canva desktop app or a Chromium browser, adds UI automation for features outside the SDK, and wraps the official Canva CLI for the REST Connect API (export, import, resize, generate, comments, folders, autofill). 27 tools, end-to-end tested. MIT (see licensing note for `app/`).
+> **English summary.** `canva-lokal` is a local MCP server that gives an AI agent full editing control over Canva. A tiny Canva app (`app/`) exposes the Apps SDK Design Editing API on `window.__canvaLokal` inside the editor; the MCP server (`server/`) drives it through the Chrome DevTools Protocol of the Canva desktop app or a Chromium browser, adds UI automation for features outside the SDK, and wraps the official Canva CLI for the REST Connect API (export, import, resize, generate, comments, folders, autofill). 30 tools, end-to-end tested; bulk cards (duplicate a page, fill names, auto-fit text, preview) run in a single call. MIT (see licensing note for `app/`).
 
 ## Cara kerjanya
 
@@ -21,6 +21,7 @@ Claude ──MCP stdio──▶ server/ (Node)
 
 | Kelompok | Alat |
 |---|---|
+| **Sekali panggil** | `canva_isi_massal` (gandakan halaman + ganti teks per baris data + pas teks + pratinjau), `canva_duplikat_halaman`, `canva_pratinjau` (tanpa REST) |
 | Sesi | `canva_status`, `canva_luncurkan`, `canva_buka_desain`, `canva_pastikan_jembatan`, `canva_muat_ulang` |
 | Baca | `canva_daftar_halaman`, `canva_baca`, `canva_seleksi`, `canva_tangkap_layar` |
 | Edit | `canva_jalankan` (batch op: tambah_teks, tambah_persegi, tambah_bentuk, tambah_embed, ubah, ganti_teks, format_teks, hapus, urutan, grup, pisah_grup, latar, cari_ganti), `canva_tambah_halaman`, `canva_tambah_di_titik` (tabel, gambar, video), `canva_latar_halaman_aktif`, `canva_unggah_gambar`, `canva_cari_font`, `canva_eksekusi` |
@@ -71,8 +72,10 @@ Syarat: Node.js 22+, akun Canva (paket apa pun; beberapa REST seperti resize/aut
    - Bila nama app Anda bukan `canva-lokal-bridge`, set `CANVA_LOKAL_APP_NAMA=<nama>` untuk server.
 4. **Nyalakan Canva dengan port debugging** dan cek semuanya:
    ```
+   node server/src/siapkan.mjs --pasang-pintasan    # sekali: pintasan "Canva (canva-lokal)" di Start Menu dan Desktop
    node server/src/siapkan.mjs --target desktop     # atau --target brave
    ```
+   Setelah itu cukup buka Canva lewat pintasan tersebut.
    Canva desktop hanya menerima flag debugging bila SEMUA prosesnya ditutup dulu (`--paksa-tutup` menutupnya untuk Anda; desain tersimpan otomatis). Chromium 136+ melarang debugging di profil bawaan, jadi target `brave` memakai profil khusus di `~/.canva-lokal/brave-profil` (login Canva sekali di sana).
 
 Variabel lingkungan opsional: `CANVA_LOKAL_PORT` (bawaan 9340), `CANVA_DESKTOP_EXE`, `CANVA_BRAVE_EXE`, `CANVA_CLI_JS`, `CANVA_LOKAL_HEADLESS` (Edge/Chrome untuk `canva_tangkap_url`), `CANVA_LOKAL_HASIL` (folder ekspor dan tangkapan layar, bawaan `~/canva-lokal-hasil`), `CANVA_LOKAL_PROFIL` (profil Brave khusus).
@@ -96,6 +99,15 @@ node server/tests/klien.mjs <alat> '<json>'   # panggil satu alat
 - Unggahan SVG macet di Canva; `canva_tangkap_url` merasterkan SVG ke PNG.
 - Font Pro, animasi, efek, hapus latar di editor: di luar Apps SDK, pakai alat `canva_ui_*` (atau REST `image-transformations` untuk hapus latar).
 - Aplikasi desktop Canva tidak bisa memuat dev server `localhost`; app jembatan selalu lewat bundel yang diunggah (`canva apps upload`).
+
+## Kecepatan, dan kenapa bukan Rust
+
+Waktu kerja habis di sesi editor Canva, jaringan, dan peluncuran Canva CLI, bukan di CPU server (server hanya meneruskan JSON). Menulis ulang server dengan Rust hanya menghemat sekitar 0,1 dtk saat mulai, sedangkan app jembatan tetap harus TypeScript karena berjalan di dalam Canva. Yang benar-benar mempercepat:
+
+- sesi jembatan di-cache; galat "session is already open" diulang setiap 250 ms (dulu 8 dtk);
+- `canva_status` tidak memanggil REST; pratinjau memakai tangkapan kanvas editor, bukan ekspor REST;
+- pekerjaan massal dalam satu panggilan (`canva_isi_massal`, `per_halaman`), dengan ukuran huruf dicari biner di satu sesi;
+- login CLI tersimpan terenkripsi, jadi REST tetap lewat CLI (sekitar 4 dtk per panggilan); polling job dibuat lebih rapat.
 
 ## Lisensi
 
