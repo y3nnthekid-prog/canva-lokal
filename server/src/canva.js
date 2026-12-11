@@ -220,11 +220,29 @@ export class Koneksi {
       await sleep(500);
     }
     if (!gulir) return;
+    // tombol "Pages" di kanan bawah: aria-expanded=true berarti mode thumbnail sedang aktif
+    const thumbnail = () => this.evalUtama(`[...document.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Pages' && b.getAttribute('aria-expanded') === 'true')`);
     const adaTombol = () => this.evalUtama(`document.querySelectorAll('button[aria-label="Duplicate page"]').length > 0`);
-    if (await adaTombol()) return;
-    await this.evalUtama(`[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Pages')?.click()`);
-    for (let i = 0; i < 20; i++) { await sleep(150); if (await adaTombol()) return; }
+    if (!(await thumbnail()) && (await adaTombol())) return;
+    if (await thumbnail()) await this.evalUtama(`[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Pages')?.click()`);
+    for (let i = 0; i < 20; i++) { await sleep(150); if (!(await thumbnail()) && (await adaTombol())) return; }
     throw new Error('Mode gulir halaman tidak bisa diaktifkan (tombol "Pages" di kanan bawah editor)');
+  }
+
+  // Zoom kanvas agar halaman cukup besar untuk diukur dan dipotret (tombol duplikat, ukuran huruf).
+  async aturZoom(n, total, { min = 320, maks = 900 } = {}) {
+    for (let i = 0; i < 10; i++) {
+      const pos = await this.gulirKeHalaman(n, total);
+      if (!pos) return null;
+      const arah = pos.w < min ? 'Control+=' : pos.w > maks ? 'Control+-' : null;
+      if (!arah) return pos;
+      // fokus ke latar kanvas (pojok kiri bawah area kanvas) supaya pintasan zoom diterima editor
+      const t = await this.evalUtama(`(() => { const k = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 500 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0]; const r = k.getBoundingClientRect(); return { x: Math.round(r.left + 12), y: Math.round(r.bottom - 60) }; })()`);
+      await this.klikTitik(t.x, t.y);
+      await this.uiTombol(arah);
+      await sleep(450);
+    }
+    return this.gulirKeHalaman(n, total);
   }
 
   // Gulir kanvas ke halaman n (kanvas memuat halaman secara virtual: hanya sekitar layar yang ada
@@ -250,7 +268,7 @@ export class Koneksi {
       }
       if (!m) return null;
       // penanda "Page N" hanya titik 2 px; kotak halaman = leluhur pertama yang lebar
-      const kotak = () => { let e = m; while (e && e.getBoundingClientRect().width < 50) e = e.parentElement; return e; };
+      const kotak = () => { let e = m; while (e && e.getBoundingClientRect().width < 8) e = e.parentElement; return e; };
       kotak().scrollIntoView({ block: 'start', behavior: 'instant' });
       // bilah alat mengambang (Edit, Animate, Position) menutupi ~50 px atas kanvas
       kont.scrollTop -= 110;
@@ -276,7 +294,7 @@ export class Koneksi {
       for (const e of document.querySelectorAll('[aria-label]')) {
         const m = (e.getAttribute('aria-label') || '').match(/^Page (\\d+)(?:,|$)/);
         if (!m || +m[1] !== n) continue;
-        let k = e; while (k && k.getBoundingClientRect().width < 50) k = k.parentElement;
+        let k = e; while (k && k.getBoundingClientRect().width < 8) k = k.parentElement;
         const atas = k?.getBoundingClientRect().top;
         const btn = [...document.querySelectorAll('button[aria-label="Duplicate page"]')].find((b) => { const q = b.getBoundingClientRect(); const c = q.top + q.height / 2; return c > atas - 50 && c < atas + 2; });
         if (btn) { btn.click(); return true; }
@@ -308,12 +326,93 @@ export class Koneksi {
     return { halaman_baru: Array.from({ length: jumlah }, (_, i) => n + 1 + i), jumlah_halaman: total };
   }
 
+  // Pas teks berbasis ukuran nyata: gulir ke tiap halaman, ukur lebar huruf yang tergambar di
+  // DOM editor (bukan lebar kotak teks), kecilkan huruf seperlunya, tengahkan ulang, ukur lagi.
+  async pasTeksNyata(daftar) {
+    if (!daftar?.length) return { diperiksa: 0, diperkecil: [] };
+    const semulaDaftar = daftar;
+    const total = await this.panggil('jumlahHalaman');
+    const diperkecil = new Map(); const st = new Map(); // per teks: lo = ukuran muat terbesar, hi = ukuran meluap terkecil
+    const cari = (el, jalur) => { const [a, b] = String(jalur).split('.'); const x = el.find((e) => e.i === a); return b === undefined ? x : x?.isi?.find((e) => e.i === jalur); };
+    for (let putaran = 0; putaran < 8; putaran++) {
+      const ubah = {};
+      const nomor = [...new Set(daftar.map((d) => d.nomor))].sort((a, b) => a - b);
+      // satu sesi baca untuk semua halaman (Canva membatasi 10 sesi per 10 detik)
+      const semua = await this.panggil('baca', [nomor]);
+      const halMap = new Map((Array.isArray(semua) ? semua : [semua]).map((h, i) => [nomor[i], h]));
+      if (putaran === 0) { await this.siapkanKanvas(); await this.aturZoom(nomor[0], total); }
+      for (const n of nomor) {
+        const pos = await this.gulirKeHalaman(n, total);
+        if (!pos) continue;
+        await sleep(250);
+        const hal = halMap.get(n);
+        const lebarHal = hal.dimensi?.width || 1;
+        const kotak = daftar.filter((d) => d.nomor === n).map((d) => ({ d, el: cari(hal.elemen, d.jalur) })).filter((x) => x.el?.text);
+        const ukur = await this.evalUtama(`((P, K) => {
+          const s = P.w / ${lebarHal}; const hasil = K.map(() => ({ w: 0, jumlah: 0, baris: 0 }));
+          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          for (let t; (t = w.nextNode()); ) {
+            if (!t.textContent.trim()) continue;
+            const r = document.createRange(); r.selectNodeContents(t);
+            for (const b of r.getClientRects()) {
+              if (b.width < 0.5) continue;
+              const cx = (b.left + b.width / 2 - P.x) / s, cy = (b.top + b.height / 2 - P.y) / s;
+              K.forEach((k, i) => { if (cx >= k.l && cx <= k.l + k.w && cy >= k.t && cy <= k.t + k.h) { hasil[i].w = Math.max(hasil[i].w, b.width / s); hasil[i].jumlah += b.width / s; hasil[i].baris++; } });
+            }
+          }
+          return hasil;
+        })(${JSON.stringify(pos)}, ${JSON.stringify(kotak.map(({ el }) => ({ l: el.left, t: el.top, w: el.width, h: el.height })))})`);
+        kotak.forEach(({ d, el }, i) => {
+          const fs = el.text.regions?.[0]?.format?.fontSize; const u = ukur[i];
+          if (!fs || !u.w) return;
+          const kunci = `${n}/${d.jalur}`; const t = st.get(kunci) || {};
+          // meluap: lebih lebar dari pil, atau terbungkus jadi lebih banyak baris dari semula
+          const baris0 = d.fs ? Math.max(1, Math.round(d.h / (d.fs * 1.3))) : 1; // jumlah baris teks semula
+          const meluap = u.w > d.batas * 1.01 || u.baris > baris0 || el.height > d.h * 1.25;
+          if (meluap) t.hi = fs; else t.lo = fs;
+          let baru = null;
+          if (meluap) {
+            // terbungkus: lebar satu baris kira-kira jumlah lebar semua baris
+            const tebak = fs * (d.batas / (u.baris > 1 ? u.jumlah : u.w)) * 0.97;
+            baru = t.lo !== undefined ? (t.lo + t.hi) / 2 : Math.min(tebak, fs * 0.95);
+          } else if (t.hi !== undefined && t.hi - fs > Math.max(0.3, fs * 0.04)) baru = (fs + t.hi) / 2;
+          st.set(kunci, t);
+          if (baru === null) return;
+          baru = Math.round(baru * 100) / 100;
+          (ubah[n] = ubah[n] || []).push({ op: 'format_teks', target: d.jalur, paragraf: { fontSize: baru } });
+          diperkecil.set(kunci, { halaman: n, teks: el.text.plain, dari: diperkecil.get(kunci)?.dari ?? fs, ke: baru });
+        });
+      }
+      if (!Object.keys(ubah).length) break;
+      await this.panggil('jalankanBanyak', [{ per_halaman: ubah }], { timeoutMs: 300000 });
+      daftar = daftar.filter((d) => ubah[d.nomor]);
+    }
+    // langkah akhir: teks rata tengah yang diperkecil dikembalikan ke tengah pil/kotak asalnya
+    const kecil = semulaDaftar.filter((d) => d.align === 'center' && diperkecil.has(`${d.nomor}/${d.jalur}`));
+    if (kecil.length) {
+      const nomor = [...new Set(kecil.map((d) => d.nomor))].sort((a, b) => a - b);
+      const semua = await this.panggil('baca', [nomor]);
+      const halMap = new Map((Array.isArray(semua) ? semua : [semua]).map((h, i) => [nomor[i], h]));
+      const ubah = {};
+      for (const d of kecil) {
+        const el = cari(halMap.get(d.nomor)?.elemen || [], d.jalur);
+        if (!el) continue;
+        const set = { top: Math.round((d.top + (d.h - el.height) / 2) * 100) / 100 };
+        if (d.wadahW && el.width < d.wadahW) set.left = Math.round((d.wadahL + (d.wadahW - el.width) / 2) * 100) / 100;
+        if (Math.abs(set.top - el.top) > 0.3 || (set.left !== undefined && Math.abs(set.left - el.left) > 0.3)) (ubah[d.nomor] = ubah[d.nomor] || []).push({ op: 'ubah', target: d.jalur, set });
+      }
+      if (Object.keys(ubah).length) await this.panggil('jalankanBanyak', [{ per_halaman: ubah }], { timeoutMs: 300000 });
+    }
+    return { diperiksa: semulaDaftar.length, diperkecil: [...diperkecil.values()] };
+  }
+
   // Pratinjau cepat: tangkapan kanvas editor per halaman (tanpa REST), disusun jadi satu lembar.
   async pratinjau(halaman, { lebar = 300, kolom } = {}) {
     await this.tangkapLayar({ kualitas: 10 }); // bila diminimalkan, pulihkan SEBELUM posisi halaman diukur
     const total = await this.panggil('jumlahHalaman');
     const meta = await this.panggil('daftarHalaman');
     await this.siapkanKanvas();
+    await this.aturZoom(halaman[0], total, { min: 300, maks: Math.max(420, lebar * 1.3) });
     const dim = meta?.desain?.defaultPageDimensions || { width: 1, height: 1 };
     const gambar = [];
     for (const n of halaman) {

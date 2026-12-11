@@ -16,7 +16,7 @@ Tautan `canva.link/...`: resolve dulu lewat konektor Canva resmi (`resolve-short
 
 - **Kartu ID / sertifikat / undangan massal** (satu panggilan; 7 kartu 10 dtk di desain kecil, sekitar 30 dtk di desain 80 halaman):
   `canva_isi_massal {halaman_sumber: 89, data: [{"SINAR":"Nia","opr KALTARA":"ppz Jabar"}, ...]}`
-  Kunci = teks persis di kartu sumber (cek dengan `canva_baca {halaman}`; huruf besar/kecil harus sama). Teks panjang otomatis diperkecil agar muat di pil/kotaknya, dan hasilnya langsung tampil sebagai lembar pratinjau.
+  Kunci = teks persis di kartu sumber (cek dengan `canva_baca {halaman}`; huruf besar/kecil harus sama). Teks panjang otomatis diperkecil agar muat di pil/kotaknya (diukur dari huruf yang benar-benar tergambar, jadi Canva akan menggulir dan mengatur zoom sendiri; jangan klik-klik editor selama proses), dan hasilnya langsung tampil sebagai lembar pratinjau.
 - **Desain baru**: `canva_buat_desain {judul, lebar, tinggi}` lalu SATU `canva_jalankan` berisi semua op, lalu `canva_pratinjau {halaman:[1]}`.
 - **Banyak halaman, isi berbeda**: `canva_jalankan {per_halaman: {"2":[ops], "3":[ops]}}` (satu sesi, satu simpan).
 - **Duplikat halaman saja**: `canva_duplikat_halaman {halaman, jumlah}`.

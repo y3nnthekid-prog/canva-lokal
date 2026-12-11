@@ -15,7 +15,7 @@ import * as asset from "@canva/asset";
 import * as platform from "@canva/platform";
 import * as user from "@canva/user";
 
-const VERSI = "0.4.0";
+const VERSI = "0.4.6";
 
 // Canva: satu sesi openDesign pada satu waktu, maksimal 10 pembukaan dan 10 sync per 10 detik.
 // Ulangi HANYA bila sesi belum sempat mulai; mengulang sesi yang sudah jalan bisa menggandakan elemen.
@@ -508,104 +508,11 @@ function ukurAwal(el: Any, page: Any) {
     batasW: wadah ? wadah.width * 0.9 : Math.max(el.width, lebarHal - 2 * tepi),
     // kotak teks selebar wadah: satu baris penuh akan menempel tepi, beri jarak
     rapat: !!wadah && el.width > wadah.width * 0.93,
+    fs: reg[0]?.formatting?.fontSize,
+    wadahL: wadah?.left,
+    wadahW: wadah?.width,
     align: reg[0]?.formatting?.textAlign ?? "start",
   };
-}
-
-async function pasTeks(daftar: Any[]) {
-  // Cari ukuran huruf terbesar yang masih muat di kotak asal, dengan pencarian biner.
-  // Tinggi/lebar teks baru akurat setelah sync; sync di antara openPage boleh, jadi semua
-  // putaran berjalan dalam SATU sesi all_pages.
-  const laporan: Any[] = [];
-  const ids = [...(await design.getDesignMetadata()).pageMetadata].map(
-    (m: Any) => m.id,
-  );
-  for (const d of daftar) d.nomor = ids.indexOf(d.pageId) + 1;
-  let aktif = daftar.filter((d) => d.nomor > 0);
-  const muat = (el: Any, d: Any) =>
-    el.width <= Math.max(d.batasW, d.w) * 1.01 && el.height <= d.h * 1.2;
-  const ukuran = (el: Any) =>
-    el.text.readTextRegions()[0]?.formatting?.fontSize as number | undefined;
-  const set = (el: Any, fs: number) =>
-    el.text.formatParagraph(
-      { index: 0, length: el.text.readPlaintext().length },
-      { fontSize: Math.round(fs * 100) / 100 },
-    );
-  await bukaSesi({ type: "all_pages" }, async (s: Any) => {
-    const refs = s.pageRefs.toArray();
-    for (let putaran = 0; putaran < 9 && aktif.length; putaran++) {
-      const lanjut: Any[] = [];
-      for (const n of [...new Set(aktif.map((d) => d.nomor))]) {
-        await s.helpers.openPage(refs[n - 1], async (r: Any) => {
-          for (const d of aktif.filter((x) => x.nomor === n)) {
-            const el = cobaCari(r.page, d.jalur);
-            if (!el || el.type !== "text") continue;
-            const fs = ukuran(el);
-            if (!fs) continue;
-            if (d.hi === undefined) {
-              if (muat(el, d)) {
-                // sudah muat sejak awal: cukup tengahkan ulang
-                d.selesai = true;
-                tengahkan(el, d);
-                laporan.push({
-                  halaman: n,
-                  jalur: d.jalur,
-                  fontSize: fs,
-                  putaran,
-                });
-                continue;
-              }
-              d.hi = fs;
-              d.lo = fs * 0.3;
-              // tebakan awal: kelebihan lebar (kotak mengikuti teks) atau jumlah baris (kotak tetap)
-              d.coba = Math.max(
-                d.lo,
-                fs *
-                  Math.min(
-                    0.9,
-                    (Math.max(d.batasW, d.w) / el.width) * 0.98,
-                    el.height > d.h * 1.2 ? 1.6 / (el.height / d.h) : 1,
-                  ),
-              );
-              set(el, d.coba);
-              lanjut.push(d);
-              continue;
-            }
-            if (d.tengah) {
-              tengahkan(el, d);
-              laporan.push({
-                halaman: n,
-                jalur: d.jalur,
-                fontSize: ukuran(el),
-                putaran,
-              });
-              continue;
-            }
-            if (muat(el, d)) d.lo = fs;
-            else d.hi = fs;
-            if (d.hi - d.lo < Math.max(0.3, d.hi * 0.05)) {
-              set(el, d.rapat ? d.lo * 0.92 : d.lo);
-              d.tengah = true;
-              lanjut.push(d);
-              continue;
-            }
-            d.coba = (d.lo + d.hi) / 2;
-            set(el, d.coba);
-            lanjut.push(d);
-          }
-        });
-      }
-      await s.sync();
-      aktif = lanjut;
-    }
-  });
-  return laporan;
-}
-// teks rata tengah: kembalikan titik tengah ke kotak asal
-function tengahkan(el: Any, d: Any) {
-  if (d.align !== "center") return;
-  el.left = Math.round((d.left + (d.w - el.width) / 2) * 100) / 100;
-  el.top = Math.round((d.top + (d.h - el.height) / 2) * 100) / 100;
 }
 
 async function jalankanOp(op: Any, page: Any, helpers: Any): Promise<Any> {
@@ -980,9 +887,25 @@ async function selesaikanPas(semua: Any[]) {
   const daftar = antrianPas
     .splice(0)
     .filter((d) => d.pageId && d.jalur !== undefined);
-  if (!daftar.length) return;
-  const laporan = await pasTeks(daftar);
-  if (semua[0]) semua[0].pas = laporan;
+  if (!daftar.length || !semua[0]) return;
+  // Lebar huruf yang benar-benar tergambar hanya bisa diukur di editor (kotak teks bisa lebih
+  // lebar dari pilnya), jadi pengukuran dan pengecilan dikerjakan server lewat DOM.
+  const ids = [...(await design.getDesignMetadata()).pageMetadata].map(
+    (m: Any) => m.id,
+  );
+  semua[0].pas_perlu = daftar
+    .map((d) => ({
+      nomor: ids.indexOf(d.pageId) + 1,
+      jalur: d.jalur,
+      batas: d.wadahW ? d.wadahW * 0.88 : d.batasW,
+      align: d.align,
+      top: d.top,
+      h: d.h,
+      fs: d.fs,
+      wadahL: d.wadahL,
+      wadahW: d.wadahW,
+    }))
+    .filter((d) => d.nomor > 0);
 }
 
 // Banyak halaman, op berbeda per halaman, satu sesi dan satu sync (mis. isi massal kartu).
@@ -1077,8 +1000,11 @@ async function jalankan(perintah: {
         );
         if (n >= 0) sasaran = n + 1;
       }
-      await denganHalaman(sasaran, async (page, helpers, nomor) => {
+      let jumlahAwal: number | undefined;
+      let panjangRekap = 0;
+      const kerjaSegmen = async (page: Any, helpers: Any, nomor: Any) => {
         if (si === 0) idAktif = page.id;
+        jumlahAwal = page.elements.toArray().length;
         if (page.type !== "absolute")
           throw new Error(
             `Halaman ${nomor ?? "aktif"} tidak didukung Design Editing API (mis. Docs)`,
@@ -1087,6 +1013,7 @@ async function jalankan(perintah: {
         batch.dibuat = (jejak.get(kunci) || []).map((j) => pulihkan(page, j));
         batch.sidik = undefined;
         const rekap = kumpulan.get(kunci) || { nomor, hasil: [] as Any[] };
+        panjangRekap = rekap.hasil.length;
         for (const [i, op] of seg) {
           batch.op = i;
           try {
@@ -1110,7 +1037,104 @@ async function jalankan(perintah: {
         if (terakhir && perintah.baca)
           rekap.halaman = serialisasiHalaman(page, nomor);
         kumpulan.set(kunci, rekap);
-      });
+      };
+      try {
+        await denganHalaman(sasaran, kerjaSegmen);
+      } catch (e) {
+        // Grup/pisah grup pertama setelah editor dimuat sering TERSIMPAN tetapi tetap dilaporkan
+        // internal_error. Periksa halamannya: bila hasilnya memang terbentuk, anggap berhasil.
+        if (
+          /internal_error/.test((e as Error).message) &&
+          jumlahAwal !== undefined &&
+          seg.length === 1 &&
+          PENUTUP_SESI.includes(seg[0]?.[1].op) &&
+          !Array.isArray(sasaran) &&
+          sasaran !== "semua"
+        ) {
+          const [opI, op] = seg[0] as [number, Any];
+          await tidur(800);
+          const awal = jumlahAwal;
+          const info: Any = await denganHalaman(
+            sasaran,
+            async (page: Any) => {
+              const kunci = String(page.id);
+              const arr = page.elements.toArray();
+              if (op.op === "pisah_grup")
+                return arr.length > awal ? { kunci, n: arr.length } : null;
+              if (arr.length !== awal - (op.targets.length - 1)) return null;
+              // kotak gabungan elemen sasaran (dari sidik sebelum grup) harus sama dengan kotak grup baru
+              const sid = (op.targets as Any[]).map((t) =>
+                typeof t === "string" && t.startsWith("@")
+                  ? jejak.get(kunci)?.[Number(t.slice(1))]?.sidik
+                  : undefined,
+              );
+              const ada = sid.every(Boolean);
+              const kiri = ada ? Math.min(...sid.map((x) => x.left)) : 0;
+              const atas = ada ? Math.min(...sid.map((x) => x.top)) : 0;
+              const cocok = (g: Any) =>
+                !ada ||
+                (Math.abs(g.left - kiri) <= 2 && Math.abs(g.top - atas) <= 2);
+              const i = arr
+                .map((x: Any, k: number) =>
+                  x.type === "group" && cocok(x) ? k : -1,
+                )
+                .filter((k: number) => k >= 0)
+                .pop();
+              return i === undefined
+                ? null
+                : { kunci, i: String(i), sidik: sidikDari(arr[i]) };
+            },
+            false,
+          );
+          if (info) {
+            const j = jejak.get(info.kunci) || [];
+            if (op.op === "grup") j[opI] = { jalur: info.i, sidik: info.sidik };
+            jejak.set(info.kunci, j);
+            const rekap = kumpulan.get(info.kunci) || {
+              nomor: typeof sasaran === "number" ? sasaran : undefined,
+              hasil: [] as Any[],
+            };
+            rekap.hasil.length = Math.min(rekap.hasil.length, panjangRekap);
+            rekap.hasil.push(
+              op.op === "grup" ? { i: info.i } : { jumlah: info.n - awal + 1 },
+            );
+            kumpulan.set(info.kunci, rekap);
+            antrianPas.splice(0);
+            continue;
+          }
+        }
+        // Canva kadang menolak sync dengan internal_error (sering tepat setelah editor dimuat).
+        // Ulangi hanya bila jumlah elemen halaman tidak berubah, tanda tidak ada yang tersimpan.
+        if (
+          !/internal_error/.test((e as Error).message) ||
+          jumlahAwal === undefined ||
+          Array.isArray(sasaran) ||
+          sasaran === "semua"
+        )
+          throw e;
+        let galat: unknown = e;
+        for (const jeda of [1500, 3000, 6000]) {
+          await tidur(jeda);
+          const sekarang = await denganHalaman(
+            sasaran,
+            async (page: Any) => page.elements.toArray().length,
+            false,
+          );
+          if (sekarang !== jumlahAwal) throw galat;
+          for (const r of kumpulan.values())
+            r.hasil.length = Math.min(r.hasil.length, panjangRekap);
+          antrianPas.splice(0);
+          try {
+            await denganHalaman(sasaran, kerjaSegmen);
+            galat = null;
+            break;
+          } catch (e2) {
+            if (!/internal_error/.test((e2 as Error).message)) throw e2;
+            galat = e2;
+          }
+        }
+        if (galat) throw galat;
+      }
     }
     const semua = [...kumpulan.values()];
     await selesaikanPas(semua);

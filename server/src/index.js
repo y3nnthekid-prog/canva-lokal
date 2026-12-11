@@ -36,6 +36,13 @@ function gambarKeDataUrl(nilai) {
   return nilai;
 }
 
+// jalankan pas teks berbasis ukuran nyata bila jembatan menandai teks yang perlu dipaskan
+async function denganPas(hasil) {
+  const pertama = Array.isArray(hasil) ? hasil[0] : hasil;
+  if (pertama?.pas_perlu) { pertama.pas = await k.pasTeksNyata(pertama.pas_perlu); delete pertama.pas_perlu; }
+  return hasil;
+}
+
 const teks = (v) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 1) }] });
 const alat = (nama, deskripsi, skema, fn) =>
   server.registerTool(nama, { description: deskripsi, inputSchema: skema }, async (args) => {
@@ -123,9 +130,9 @@ alat('canva_jalankan', 'Editor utama: jalankan daftar operasi pada halaman. Bany
   halaman: z.union([z.literal('aktif'), z.literal('semua'), z.number().int().positive(), z.array(z.number().int().positive())]).optional(),
   baca: z.boolean().default(false).describe('Kembalikan isi halaman sesudah edit'),
 }, async ({ ops, per_halaman, halaman, baca }) => {
-  if (per_halaman) return teks(await k.panggil('jalankanBanyak', [{ per_halaman: gambarKeDataUrl(per_halaman), baca }], { timeoutMs: 300000 }));
+  if (per_halaman) return teks(await denganPas(await k.panggil('jalankanBanyak', [{ per_halaman: gambarKeDataUrl(per_halaman), baca }], { timeoutMs: 300000 })));
   if (!ops?.length) throw new Error('isi ops atau per_halaman');
-  return teks(await k.panggil('jalankan', [{ ops: gambarKeDataUrl(ops), halaman, baca }], { timeoutMs: 180000 }));
+  return teks(await denganPas(await k.panggil('jalankan', [{ ops: gambarKeDataUrl(ops), halaman, baca }], { timeoutMs: 180000 })));
 });
 
 alat('canva_duplikat_halaman', 'Gandakan satu halaman sebanyak jumlah kali (lewat tombol Duplicate page di editor). Salinan diletakkan tepat setelah halaman asal. Kembalikan nomor halaman baru.', {
@@ -141,8 +148,8 @@ alat('canva_isi_massal', 'Kartu/sertifikat/undangan massal dalam SATU panggilan:
   const mulai = Date.now();
   const dup = await k.duplikatHalaman(halaman_sumber, data.length);
   const per_halaman = Object.fromEntries(dup.halaman_baru.map((n, i) => [String(n), Object.entries(data[i]).map(([cari, ganti]) => ({ op: 'cari_ganti', cari, ganti, pas }))]));
-  const hasil = await k.panggil('jalankanBanyak', [{ per_halaman }], { timeoutMs: 300000 });
-  const ringkas = { halaman_baru: dup.halaman_baru, jumlah_halaman: dup.jumlah_halaman, diganti: hasil.map((h) => ({ halaman: h.nomor, jumlah: h.hasil.reduce((s, x) => s + (x.jumlah || 0), 0) })), teks_diperkecil: (hasil[0]?.pas || []).filter((x) => x.putaran > 0).length, detik: Math.round((Date.now() - mulai) / 100) / 10 };
+  const hasil = await denganPas(await k.panggil('jalankanBanyak', [{ per_halaman }], { timeoutMs: 300000 }));
+  const ringkas = { halaman_baru: dup.halaman_baru, jumlah_halaman: dup.jumlah_halaman, diganti: hasil.map((h) => ({ halaman: h.nomor, jumlah: h.hasil.reduce((s, x) => s + (x.jumlah || 0), 0) })), teks_diperkecil: hasil[0]?.pas?.diperkecil || [], detik: Math.round((Date.now() - mulai) / 100) / 10 };
   const isi = [{ type: 'text', text: JSON.stringify(ringkas, null, 1) }];
   if (pratinjau) isi.unshift({ type: 'image', data: await k.pratinjau(dup.halaman_baru, { lebar: 240 }), mimeType: 'image/png' });
   return { content: isi };

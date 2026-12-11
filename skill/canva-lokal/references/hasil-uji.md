@@ -59,3 +59,15 @@ e2e 27/27 lulus pada v0.3.4; v0.3.5 hanya mengubah tebakan awal ukuran huruf dan
 | Halaman berjudul tidak ditemukan | label penanda "Page 6, judul" | pola `^Page (\d+)(?:,|$)` |
 | Risiko elemen ganda | server mengulang seluruh batch | pengulangan hanya di pembukaan sesi (`bukaSesi`) |
 | internal_error pada op setelah grup | dua kali, keduanya saat area tampil 200x113 (sebab pasti belum terbukti) | ukuran jendela diperiksa sebelum edit |
+
+## Pas teks berbasis ukuran nyata (11 Des 2026, jembatan v0.4.6)
+
+e2e 27/27 lulus, juga tepat setelah editor dimuat ulang.
+
+| Gejala | Sebab | Perbaikan |
+|---|---|---|
+| Nama panjang keluar dari pil, `pas` diam saja | kotak teks bisa lebih lebar dari pilnya (lebar tetap), dan lebar teks baru belum terukur selama halaman di luar layar | server menggulir ke tiap halaman dan mengukur lebar huruf yang tergambar di DOM editor (`pasTeksNyata`), pencarian biner ukuran huruf, lalu langkah akhir menengahkan ulang |
+| Teks panjang mengecil berlebihan (20 ke 6) | teks terbungkus dua baris, yang terukur hanya baris terpanjang | tebakan memakai jumlah lebar semua baris; jumlah baris tidak boleh bertambah dari semula |
+| Tombol duplikat atau ukuran tidak terdeteksi | kanvas di zoom 10% atau mode thumbnail "Pages" (tetap menyisakan satu tombol duplikat) | `aturZoom` (Ctrl+= / Ctrl+-), mode thumbnail dikenali dari `aria-expanded` tombol "Pages" |
+| Panel "Dev Toolkit" terbuka sendiri, batas laju | pas teks membuka satu sesi baca per halaman | satu sesi baca untuk semua halaman per putaran |
+| `internal_error` pada grup pertama setelah editor dimuat | grupnya TERSIMPAN tetapi Canva tetap melapor galat (bisa diulang 3/3) | halaman diperiksa: bila grup terbentuk dengan kotak sesuai sasaran, dianggap berhasil dan batch lanjut; segmen lain diulang hanya bila jumlah elemen tidak berubah |

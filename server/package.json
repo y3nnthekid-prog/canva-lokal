@@ -1,6 +1,6 @@
 {
   "name": "canva-lokal-server",
-  "version": "0.4.0",
+  "version": "0.4.6",
   "description": "MCP server lokal untuk mengedit Canva lewat app jembatan (CDP), Canva CLI REST, dan klik UI",
   "type": "module",
   "main": "src/index.js",

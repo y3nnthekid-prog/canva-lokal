@@ -165,7 +165,7 @@ await uji('canva_duplikat_halaman', async () => {
 await uji('canva_isi_massal + pas + pratinjau', async () => {
   const { data, gambar } = await panggil('canva_isi_massal', { halaman_sumber: nomorUji, data: [{ NAMA: 'Ayu' }, { NAMA: 'Nama Yang Sangat Panjang Sekali' }] });
   harus(data.diganti.every((d) => d.jumlah === 1), 'teks tidak terganti: ' + JSON.stringify(data.diganti));
-  harus(data.teks_diperkecil >= 1, 'teks panjang tidak diperkecil');
+  harus(data.teks_diperkecil.length >= 1, 'teks panjang tidak diperkecil');
   harus(gambar, 'tidak ada pratinjau');
   return `${data.detik} dtk`;
 });
